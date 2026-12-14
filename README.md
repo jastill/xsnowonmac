@@ -18,6 +18,10 @@ Everything is click-through, so you can keep working while it snows.
   Move or close a window and its snow tumbles off.
 - Desktop mode: snow falls behind your windows, on the desktop only
 - Works across multiple displays and all Spaces
+- Blow all the snow away with a storm-force gust, by hand or automatically
+  when the ground fills up
+- A settings window to tune the amount, fall speed, flake size, wind
+  strength, pile depth, how often Santa visits and tree size
 - Lives in the menu bar (❄︎), no Dock icon
 
 ## Requirements
@@ -45,6 +49,22 @@ Press Ctrl-C in the terminal to stop it, or use **Quit** in the ❄︎ menu.
 To keep it, drag `build/XSnowOnMac.app` into `/Applications`. To start it
 when you log in, add it under **System Settings > General > Login Items**.
 
+## Settings and shortcuts
+
+The settings window opens the first time you run the app. To get it back:
+
+- press **⌃⌥⌘S** (Control-Option-Command-S) from anywhere,
+- open the app again (double-click it in Finder, or `open build/XSnowOnMac.app`), or
+- choose **Settings…** from the ❄︎ menu.
+
+On a crowded menu bar the ❄︎ icon can end up hidden behind the camera
+notch, so the shortcut and reopening always work. The settings window
+also has **Quit**.
+
+Press **⌃⌥⌘B** from anywhere to blow the snow away. Turn on **Blow away
+automatically when the ground is full** to have it happen on its own
+whenever the snow reaches the ground depth you set.
+
 ## Menu
 
 Click ❄︎ in the menu bar to:
@@ -59,8 +79,10 @@ Click ❄︎ in the menu bar to:
 | Snow on the Ground | Let snow pile up at the bottom of the screen |
 | Snow on Windows | Let snow settle on top of app windows |
 | Behind Windows (Desktop Mode) | Draw the snow behind all windows, like xsnow on X11 |
+| Blow Snow Away | A big gust lifts every pile and blows it off the screen |
 | Send Santa Now | For the impatient |
-| Clear Snow | Sweep away all the snow that has piled up |
+| Clear Snow | Remove all the snow that has piled up, instantly |
+| Settings… | Open the settings window |
 
 Settings are remembered between launches.
 

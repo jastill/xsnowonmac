@@ -8,10 +8,16 @@ final class Weather {
 
     private var target: CGFloat = 0
     private var untilNextChange: Double = 5
+    private var blastTime: Double = 0
+
+    var isBlasting: Bool { blastTime > 0 }
 
     func update(dt: Double) {
         untilNextChange -= dt
-        if !enabled {
+        if blastTime > 0 {
+            blastTime -= dt
+            if blastTime <= 0 { target = 0; untilNextChange = Double.random(in: 4...8) }
+        } else if !enabled {
             target = 0
         } else if untilNextChange <= 0 {
             if abs(target) < 40 && Double.random(in: 0...1) < 0.45 {
@@ -25,5 +31,12 @@ final class Weather {
             }
         }
         wind += (target - wind) * CGFloat(min(1, dt * 0.8))
+    }
+
+    /// A storm-force blast for a few seconds, used to blow the snow away.
+    func blast(direction: CGFloat) {
+        wind = direction * 450
+        target = direction * 350
+        blastTime = 3
     }
 }

@@ -12,6 +12,8 @@ struct Flake {
 /// A lump of snow falling off a window that was moved or closed.
 struct Clump {
     var x: CGFloat, y: CGFloat, vx: CGFloat, vy: CGFloat, size: CGFloat
+    /// Blown away by the wind: floats off the side of the screen instead of landing.
+    var blown = false
 }
 
 struct Sparkle {
@@ -19,6 +21,7 @@ struct Sparkle {
 }
 
 struct Tree {
+    /// Height as a fraction of the screen height, before the tree size setting.
     var x: CGFloat, height: CGFloat, variant: Int
 }
 
@@ -56,7 +59,6 @@ final class Ledge {
 /// the snow simulation for that display and draws everything.
 final class SnowView: NSView {
     static let column: CGFloat = 2
-    static let maxLedgeHeight: CGFloat = 16
 
     /// This screen's frame in global Quartz coordinates (top-left origin).
     let screenCGFrame: CGRect
@@ -86,6 +88,11 @@ final class SnowView: NSView {
         santa.nextStart = Double.random(in: 4...15)
     }
 
+    private func scheduleNextSanta() {
+        let minutes = Double(Settings.shared.number(.santaMinutes))
+        santa.nextStart = time + minutes * 60 * Double.random(in: 0.6...1.4)
+    }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override var isFlipped: Bool { true }
@@ -98,28 +105,29 @@ final class SnowView: NSView {
 
     private func makeFlake(y: CGFloat) -> Flake {
         let r = CGFloat.random(in: 0...1)
-        let size = 2 + r * r * 8 // mostly small flakes, a few big ones
+        let base = 2 + r * r * 8 // mostly small flakes, a few big ones
+        let size = base * Settings.shared.number(.flakeSize)
         return Flake(
             x: CGFloat.random(in: -20...(bounds.width + 20)),
             y: y,
             vx: 0,
-            vy: 25 + size * 7 + CGFloat.random(in: -8...8),
+            vy: 25 + base * 7 + CGFloat.random(in: -8...8),
             size: size,
             kind: Art.flakeKind(for: size),
             phase: CGFloat.random(in: 0...(2 * .pi)),
             wobble: CGFloat.random(in: 5...20),
             wobbleSpeed: CGFloat.random(in: 0.8...2.2),
-            windFactor: 0.5 + size / 10 * 0.7
+            windFactor: 0.5 + base / 10 * 0.7
         )
     }
 
     private func placeTrees() {
-        let w = bounds.width, h = bounds.height
+        let w = bounds.width
         let count = max(2, Int(w / 380))
         let slot = w / CGFloat(count)
         trees = (0..<count).map { i in
             Tree(x: slot * (CGFloat(i) + CGFloat.random(in: 0.2...0.8)),
-                 height: CGFloat.random(in: (h * 0.08)...(h * 0.16)),
+                 height: CGFloat.random(in: 0.08...0.16),
                  variant: Int.random(in: 0..<3))
         }.sorted { $0.height > $1.height }
     }
@@ -137,7 +145,9 @@ final class SnowView: NSView {
         let target = settings.bool(.snowing) ? targetFlakeCount : 0
         let windowSnow = settings.bool(.windowSnow) && !settings.bool(.desktopMode)
         let groundSnow = settings.bool(.groundSnow)
-        let groundMax = min(60, h * 0.06)
+        let groundMax = groundMaxHeight
+        let ledgeMax = settings.number(.windowDepth)
+        let fallSpeed = settings.number(.fallSpeed)
 
         // Let more snow in gradually, rather than all at once.
         if flakes.count < target {
@@ -153,11 +163,11 @@ final class SnowView: NSView {
             f.phase += f.wobbleSpeed * dt
             f.vx += (wind * f.windFactor - f.vx) * min(1, dt * 1.5)
             f.x += (f.vx + sin(f.phase) * f.wobble) * dt
-            f.y += f.vy * dt
+            f.y += f.vy * fallSpeed * dt
             if f.x < -20 { f.x += w + 40 } else if f.x > w + 20 { f.x -= w + 40 }
 
             var landed = false
-            if windowSnow && landOnWindow(f, prevY: prevY) {
+            if windowSnow && landOnWindow(f, prevY: prevY, maxHeight: ledgeMax) {
                 landed = true
             } else if groundSnow {
                 let gi = groundIndex(f.x)
@@ -182,6 +192,16 @@ final class SnowView: NSView {
         keep = 0
         for i in 0..<clumps.count {
             var c = clumps[i]
+            if c.blown {
+                c.vy = min(150, c.vy + 70 * dt)
+                c.vx += (wind - c.vx) * min(1, dt * 0.5)
+                c.x += c.vx * dt
+                c.y += c.vy * dt
+                if c.x < -60 || c.x > w + 60 || c.y > h + 20 || c.y < -400 { continue }
+                clumps[keep] = c
+                keep += 1
+                continue
+            }
             c.vy = min(400, c.vy + 380 * dt)
             c.vx += (wind * 0.3 - c.vx) * min(1, dt)
             c.x += c.vx * dt
@@ -203,7 +223,18 @@ final class SnowView: NSView {
         stepSanta(dt: dt, enabled: settings.bool(.santa))
     }
 
-    private func landOnWindow(_ f: Flake, prevY: CGFloat) -> Bool {
+    private var groundMaxHeight: CGFloat {
+        min(Settings.shared.number(.groundDepth), bounds.height * 0.9)
+    }
+
+    /// True when the snow on the ground has (nearly) reached its maximum depth.
+    var isSnowedIn: Bool {
+        guard !ground.isEmpty else { return false }
+        let average = ground.reduce(0, +) / CGFloat(ground.count)
+        return average >= groundMaxHeight * 0.85
+    }
+
+    private func landOnWindow(_ f: Flake, prevY: CGFloat, maxHeight: CGFloat) -> Bool {
         for (k, win) in windows.enumerated() {
             let r = win.rect
             guard r.minY > 4, f.x >= r.minX, f.x < r.maxX else { continue }
@@ -220,7 +251,7 @@ final class SnowView: NSView {
                 ledges[win.id] = ledge
             }
             SnowView.deposit(&ledge.heights, index: ledge.index(atX: f.x), amount: f.size * 0.35,
-                             maxHeight: SnowView.maxLedgeHeight, taper: true)
+                             maxHeight: maxHeight, taper: true)
             return true
         }
         return false
@@ -240,16 +271,19 @@ final class SnowView: NSView {
             let fromEdge = CGFloat(min(j, n - 1 - j) + 1)
             return maxHeight * min(1, fromEdge / 6)
         }
-        for (d, share) in [(0, 0.5), (-1, 0.25), (1, 0.25)] as [(Int, CGFloat)] {
+        let spread: [(Int, CGFloat)] = [(0, 0.3), (-1, 0.2), (1, 0.2), (-2, 0.1), (2, 0.1), (-3, 0.05), (3, 0.05)]
+        for (d, share) in spread {
             let j = i + d
             if j >= 0 && j < n { h[j] = min(cap(j), h[j] + amount * share) }
         }
-        let lo = max(0, i - 8), hi = min(n - 1, i + 8)
-        for _ in 0..<2 {
+        // Let the snow slide until no step between neighbours is steeper than `slope`.
+        let slope: CGFloat = 0.8
+        let lo = max(0, i - 12), hi = min(n - 1, i + 12)
+        for _ in 0..<3 {
             for j in stride(from: lo, to: hi, by: 1) {
                 let diff = h[j] - h[j + 1]
-                if abs(diff) > 2 {
-                    let move = (abs(diff) - 2) * 0.5 * (diff > 0 ? 1 : -1)
+                if abs(diff) > slope {
+                    let move = (abs(diff) - slope) * 0.5 * (diff > 0 ? 1 : -1)
                     h[j] = min(cap(j), h[j] - move)
                     h[j + 1] = min(cap(j + 1), h[j + 1] + move)
                 }
@@ -307,6 +341,36 @@ final class SnowView: NSView {
         for i in ground.indices { ground[i] = 0 }
     }
 
+    /// Lifts every pile into the air and blows it off the side of the screen.
+    func blowAway(direction: CGFloat) {
+        let h = bounds.height
+        let budget = 3000
+        func lift(x: CGFloat, top: CGFloat, depth: CGFloat) {
+            let pieces = min(4, Int(ceil(depth / 6)))
+            for _ in 0..<pieces where clumps.count < budget {
+                clumps.append(Clump(x: x + CGFloat.random(in: -2...2),
+                                    y: top + CGFloat.random(in: 0...depth),
+                                    vx: direction * CGFloat.random(in: 200...650),
+                                    vy: -CGFloat.random(in: 40...320),
+                                    size: CGFloat.random(in: 3...9),
+                                    blown: true))
+            }
+        }
+        for i in stride(from: 0, to: ground.count, by: 2) where ground[i] > 1 {
+            lift(x: CGFloat(i) * SnowView.column, top: h - ground[i], depth: ground[i])
+        }
+        for ledge in ledges.values {
+            for c in stride(from: 0, to: ledge.heights.count, by: 3) where ledge.heights[c] > 1 {
+                lift(x: ledge.rect.minX + CGFloat(c) * SnowView.column,
+                     top: ledge.rect.minY - ledge.heights[c], depth: ledge.heights[c])
+            }
+        }
+        clearGround()
+        ledges.removeAll()
+        // Falling flakes get swept along too.
+        for i in flakes.indices { flakes[i].vx = direction * CGFloat.random(in: 300...600) }
+    }
+
     func clearSnow() {
         clearGround()
         ledges.removeAll()
@@ -339,7 +403,7 @@ final class SnowView: NSView {
             let w = bounds.width
             if !enabled || (santa.dir > 0 && santa.x > w + 20) || (santa.dir < 0 && santa.x < -20) {
                 santa.active = false
-                santa.nextStart = time + Double.random(in: 45...150)
+                scheduleNextSanta()
             }
         } else if enabled && time >= santa.nextStart {
             launchSanta()
@@ -367,8 +431,9 @@ final class SnowView: NSView {
         let h = bounds.height
 
         if settings.bool(.trees) {
+            let treeScale = h * settings.number(.treeSize)
             for t in trees {
-                Art.drawTree(ctx, x: t.x, baseY: h + 2, height: t.height, variant: t.variant, time: time)
+                Art.drawTree(ctx, x: t.x, baseY: h + 2, height: t.height * treeScale, variant: t.variant, time: time)
             }
         }
 
@@ -417,7 +482,7 @@ final class SnowView: NSView {
         ctx.addPath(fill)
         ctx.fillPath()
         // A soft blue-grey edge so the snow reads against white backgrounds.
-        ctx.setStrokeColor(Art.rgb(0.68, 0.76, 0.9, 0.7))
+        ctx.setStrokeColor(Art.rgb(0.75, 0.82, 0.93, 0.6))
         ctx.setLineWidth(1)
         ctx.setLineJoin(.round)
         ctx.addPath(top)
