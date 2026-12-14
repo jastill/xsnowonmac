@@ -1,0 +1,203 @@
+name: Release
+
+# Builds XSnowOnMac.app, signs it with your Developer ID, gets it notarized
+# by Apple, packs it into a .dmg and attaches that to a GitHub Release.
+#
+# Start it by pushing a version tag:
+#     git tag v1.0.0 && git push origin v1.0.0
+# or run it by hand from the Actions tab ("Run workflow") to get a test
+# .dmg as a build artifact without publishing a release. Pull requests that
+# change this file or build-app.sh do a test run too (they never publish).
+#
+# The secrets it needs are described in RELEASING.md. Without them it still
+# runs, but the .dmg is unsigned and macOS will warn when it is opened.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  # Also test-run on pull requests that change the release process.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - build-app.sh
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    env:
+      APP_NAME: XSnowOnMac
+      APP: build/XSnowOnMac.app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.0.0-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "DMG=build/${APP_NAME}-${VERSION}.dmg" >> "$GITHUB_ENV"
+          echo "Version: $VERSION"
+
+      - name: Check which secrets are set
+        env:
+          P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          API_KEY: ${{ secrets.APPSTORE_API_KEY_P8 }}
+        run: |
+          if [[ -n "$P12" ]]; then
+            echo "SIGN=1" >> "$GITHUB_ENV"
+            if [[ -n "$API_KEY" ]]; then
+              echo "NOTARIZE=apikey" >> "$GITHUB_ENV"
+            elif [[ -n "$APPLE_ID" ]]; then
+              echo "NOTARIZE=appleid" >> "$GITHUB_ENV"
+            else
+              echo "::warning::No notarization secrets set: the app will be signed but not notarized, so macOS will still warn."
+              echo "NOTARIZE=" >> "$GITHUB_ENV"
+            fi
+          else
+            echo "::warning::MACOS_CERTIFICATE_P12 is not set: building an unsigned .dmg. See RELEASING.md."
+            echo "SIGN=0" >> "$GITHUB_ENV"
+            echo "NOTARIZE=" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build universal app (Apple silicon + Intel)
+        run: VERSION="$VERSION" BUILD_NUMBER="$GITHUB_RUN_NUMBER" UNIVERSAL=1 ./build-app.sh
+
+      - name: Import Developer ID certificate
+        if: env.SIGN == '1'
+        env:
+          P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" \
+            | grep 'Developer ID Application' | head -1 | awk '{print $2}')"
+          if [[ -z "$IDENTITY" ]]; then
+            echo "::error::No 'Developer ID Application' certificate found in MACOS_CERTIFICATE_P12. See RELEASING.md."
+            security find-identity -v -p codesigning "$KEYCHAIN"
+            exit 1
+          fi
+          echo "IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+
+      - name: Sign app
+        if: env.SIGN == '1'
+        run: |
+          codesign --force --options runtime --timestamp \
+            --sign "$IDENTITY" --keychain "$KEYCHAIN" "$APP"
+          codesign --verify --strict --verbose=2 "$APP"
+
+      - name: Set up notarization credentials
+        if: env.NOTARIZE != ''
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          API_KEY: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+        run: |
+          if [[ "$NOTARIZE" == "apikey" ]]; then
+            KEY_FILE="$RUNNER_TEMP/AuthKey.p8"
+            # Accept the key either as the raw .p8 text or base64-encoded.
+            if [[ "$API_KEY" == *"BEGIN PRIVATE KEY"* ]]; then
+              printf '%s\n' "$API_KEY" > "$KEY_FILE"
+            else
+              echo "$API_KEY" | base64 --decode > "$KEY_FILE"
+            fi
+            xcrun notarytool store-credentials notary --keychain "$KEYCHAIN" \
+              --key "$KEY_FILE" --key-id "$API_KEY_ID" --issuer "$API_ISSUER_ID"
+            rm "$KEY_FILE"
+          else
+            xcrun notarytool store-credentials notary --keychain "$KEYCHAIN" \
+              --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_SPECIFIC_PASSWORD"
+          fi
+
+      - name: Notarize and staple app
+        if: env.NOTARIZE != ''
+        run: |
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/app.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/app.zip" \
+            --keychain-profile notary --keychain "$KEYCHAIN" \
+            --wait --timeout 30m --output-format json | tee "$RUNNER_TEMP/notary-app.json"
+          if ! grep -Eq '"status" *: *"Accepted"' "$RUNNER_TEMP/notary-app.json"; then
+            ID="$(sed -nE 's/.*"id" *: *"([^"]+)".*/\1/p' "$RUNNER_TEMP/notary-app.json")"
+            [[ -n "$ID" ]] && xcrun notarytool log "$ID" --keychain-profile notary --keychain "$KEYCHAIN"
+            echo "::error::Apple did not accept the app for notarization. The log above says why."
+            exit 1
+          fi
+          xcrun stapler staple "$APP"
+
+      - name: Make .dmg
+        run: |
+          STAGING="$RUNNER_TEMP/dmg"
+          mkdir -p "$STAGING"
+          ditto "$APP" "$STAGING/$APP_NAME.app"
+          ln -s /Applications "$STAGING/Applications"
+          hdiutil create -volname "$APP_NAME" -srcfolder "$STAGING" \
+            -fs HFS+ -format UDZO -ov "$DMG"
+
+      - name: Sign, notarize and staple .dmg
+        if: env.SIGN == '1'
+        run: |
+          codesign --force --timestamp --sign "$IDENTITY" --keychain "$KEYCHAIN" "$DMG"
+          if [[ -n "$NOTARIZE" ]]; then
+            xcrun notarytool submit "$DMG" \
+              --keychain-profile notary --keychain "$KEYCHAIN" \
+              --wait --timeout 30m --output-format json | tee "$RUNNER_TEMP/notary-dmg.json"
+            if ! grep -Eq '"status" *: *"Accepted"' "$RUNNER_TEMP/notary-dmg.json"; then
+              ID="$(sed -nE 's/.*"id" *: *"([^"]+)".*/\1/p' "$RUNNER_TEMP/notary-dmg.json")"
+              [[ -n "$ID" ]] && xcrun notarytool log "$ID" --keychain-profile notary --keychain "$KEYCHAIN"
+              echo "::error::Apple did not accept the .dmg for notarization. The log above says why."
+              exit 1
+            fi
+            xcrun stapler staple "$DMG"
+            spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+          fi
+
+      - name: Upload .dmg as build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-${{ env.VERSION }}.dmg
+          path: ${{ env.DMG }}
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ -n "$NOTARIZE" ]]; then
+            NOTE="Signed and notarized by Apple. Open the .dmg and drag XSnowOnMac to Applications."
+          else
+            NOTE="This build is not notarized, so the first time you open it, right-click XSnowOnMac and choose Open."
+          fi
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$DMG" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$DMG" \
+              --title "XSnowOnMac $VERSION" --notes "$NOTE" --generate-notes
+          fi
+
+      - name: Clean up keychain
+        if: always() && env.KEYCHAIN != ''
+        run: security delete-keychain "$KEYCHAIN" || true
