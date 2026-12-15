@@ -10,6 +10,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check app icon
+        run: iconutil --convert iconset --output "$RUNNER_TEMP/AppIcon.iconset" Icon/AppIcon.icns && ls "$RUNNER_TEMP/AppIcon.iconset"
       - name: Build app bundle
         run: ./build-app.sh
       - name: Upload app
