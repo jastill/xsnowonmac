@@ -4,12 +4,24 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-swift build -c release
+# Optional settings, used by the release workflow:
+#   VERSION=1.2.0      version shown in Finder and About (default 1.0)
+#   BUILD_NUMBER=42    internal build number (default 1)
+#   UNIVERSAL=1        build one binary for both Apple silicon and Intel
+VERSION="${VERSION:-1.0}"
+BUILD_NUMBER="${BUILD_NUMBER:-1}"
+
+BUILD_ARGS=(-c release)
+if [[ "${UNIVERSAL:-0}" == "1" ]]; then
+    BUILD_ARGS+=(--arch arm64 --arch x86_64)
+fi
+
+swift build "${BUILD_ARGS[@]}"
 
 APP="build/XSnowOnMac.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$(swift build -c release --show-bin-path)/XSnowOnMac" "$APP/Contents/MacOS/XSnowOnMac"
+cp "$(swift build "${BUILD_ARGS[@]}" --show-bin-path)/XSnowOnMac" "$APP/Contents/MacOS/XSnowOnMac"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -21,8 +33,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>com.github.jastill.xsnowonmac</string>
     <key>CFBundleExecutable</key><string>XSnowOnMac</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+    <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>

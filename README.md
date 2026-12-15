@@ -29,6 +29,13 @@ Everything is click-through, so you can keep working while it snows.
 - macOS 13 Ventura or later (Apple silicon or Intel)
 - Xcode, or just the Command Line Tools: `xcode-select --install`
 
+## Download
+
+The easiest way to get it is the signed .dmg on the
+[Releases page](https://github.com/jastill/xsnowonmac/releases): open it and
+drag XSnowOnMac to Applications. How releases are made is in
+[RELEASING.md](RELEASING.md).
+
 ## Build and run
 
 ```bash
