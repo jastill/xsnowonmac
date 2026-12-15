@@ -464,28 +464,48 @@ final class SnowView: NSView {
         }
     }
 
+    /// Draws a pile of snow. Only the stretches that actually hold snow are
+    /// drawn: bare columns get no outline, so a window edge with a little
+    /// snow on it, or one partly hidden behind another window, never shows
+    /// a thin line running across the screen.
     private func drawPile(_ ctx: CGContext, heights: [CGFloat], originX: CGFloat, baseY: CGFloat) {
-        guard let highest = heights.max(), highest > 0.3 else { return }
+        let minDepth: CGFloat = 0.3
+        guard let highest = heights.max(), highest > minDepth else { return }
         let col = SnowView.column
-        let top = CGMutablePath()
-        for (i, hh) in heights.enumerated() {
-            let p = CGPoint(x: originX + CGFloat(i) * col + col / 2, y: baseY - hh)
-            if i == 0 { top.move(to: p) } else { top.addLine(to: p) }
-        }
-        let fill = CGMutablePath()
-        fill.addPath(top)
-        fill.addLine(to: CGPoint(x: originX + CGFloat(heights.count) * col, y: baseY))
-        fill.addLine(to: CGPoint(x: originX, y: baseY))
-        fill.closeSubpath()
+        let n = heights.count
 
         ctx.setFillColor(Art.rgb(0.97, 0.98, 1))
-        ctx.addPath(fill)
-        ctx.fillPath()
         // A soft blue-grey edge so the snow reads against white backgrounds.
         ctx.setStrokeColor(Art.rgb(0.75, 0.82, 0.93, 0.6))
         ctx.setLineWidth(1)
         ctx.setLineJoin(.round)
-        ctx.addPath(top)
-        ctx.strokePath()
+        ctx.setLineCap(.round)
+
+        var i = 0
+        while i < n {
+            guard heights[i] > minDepth else { i += 1; continue }
+            var j = i
+            while j + 1 < n && heights[j + 1] > minDepth { j += 1 }
+            // Start and end the run at the surface, so the pile tapers into it.
+            let left = originX + CGFloat(i) * col
+            let right = originX + CGFloat(j + 1) * col
+            let top = CGMutablePath()
+            top.move(to: CGPoint(x: left, y: baseY - 1))
+            for k in i...j {
+                top.addLine(to: CGPoint(x: originX + CGFloat(k) * col + col / 2, y: baseY - heights[k]))
+            }
+            top.addLine(to: CGPoint(x: right, y: baseY - 1))
+
+            let fill = CGMutablePath()
+            fill.addPath(top)
+            fill.addLine(to: CGPoint(x: right, y: baseY))
+            fill.addLine(to: CGPoint(x: left, y: baseY))
+            fill.closeSubpath()
+            ctx.addPath(fill)
+            ctx.fillPath()
+            ctx.addPath(top)
+            ctx.strokePath()
+            i = j + 1
+        }
     }
 }
