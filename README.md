@@ -103,7 +103,9 @@ for Screen Recording access.
 
 All the artwork (flakes, trees, Santa and reindeer) is original vector
 drawing in `Sources/XSnowOnMac/Art.swift`; no images or code were copied
-from xsnow.
+from xsnow. The app icon is original too: `Icon/AppIcon.svg` is the source,
+and `python3 Icon/make-icns.py` (needs `pip install cairosvg`) turns it into
+the `Icon/AppIcon.icns` that `build-app.sh` puts in the app.
 
 ## Credits
 

@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- XSnowOnMac app icon. Original artwork. Follows the macOS icon grid:
+       an 824 x 824 rounded square centred on a 1024 x 1024 canvas. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1840"/>
+      <stop offset="0.55" stop-color="#1d3c86"/>
+      <stop offset="1" stop-color="#4f7fd0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.44" r="0.42">
+      <stop offset="0" stop-color="#9fc4ff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#9fc4ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="drift" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d4e3f7"/>
+    </linearGradient>
+    <!-- Same as the sky, but snow-coloured at the bottom so the rounded
+         edge under the drift has no blue fringe. -->
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b1840"/>
+      <stop offset="0.55" stop-color="#1d3c86"/>
+      <stop offset="0.80" stop-color="#4f7fd0"/>
+      <stop offset="0.86" stop-color="#c3d7f2"/>
+      <stop offset="1" stop-color="#c3d7f2"/>
+    </linearGradient>
+    <clipPath id="tile">
+      <rect x="100" y="100" width="824" height="824" rx="185" ry="185"/>
+    </clipPath>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="12"/>
+      <feOffset dy="10"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
+      <feOffset dy="6"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.30"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <!-- One arm of the big crystal, pointing up from the centre. -->
+    <g id="arm" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <line x1="0" y1="0" x2="0" y2="-250" stroke-width="30"/>
+      <polyline points="-62,-120 0,-168 62,-120" stroke-width="24"/>
+      <polyline points="-46,-196 0,-226 46,-196" stroke-width="20"/>
+      <polyline points="-40,-58 0,-88 40,-58" stroke-width="20"/>
+    </g>
+    <!-- A small falling flake. -->
+    <g id="small" stroke="#ffffff" stroke-linecap="round" stroke-width="7">
+      <line x1="0" y1="-20" x2="0" y2="20"/>
+      <line x1="-17.3" y1="-10" x2="17.3" y2="10"/>
+      <line x1="-17.3" y1="10" x2="17.3" y2="-10"/>
+    </g>
+  </defs>
+
+  <g filter="url(#shadow)">
+    <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="url(#base)"/>
+  </g>
+
+  <g clip-path="url(#tile)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+    <rect x="100" y="100" width="824" height="824" fill="url(#glow)"/>
+
+    <!-- Falling snow -->
+    <g fill="#ffffff">
+      <circle cx="190" cy="210" r="7" opacity="0.8"/>
+      <circle cx="300" cy="160" r="5" opacity="0.6"/>
+      <circle cx="760" cy="190" r="8" opacity="0.85"/>
+      <circle cx="845" cy="300" r="5" opacity="0.6"/>
+      <circle cx="175" cy="420" r="6" opacity="0.7"/>
+      <circle cx="855" cy="470" r="7" opacity="0.75"/>
+      <circle cx="235" cy="590" r="5" opacity="0.6"/>
+      <circle cx="800" cy="610" r="6" opacity="0.7"/>
+      <circle cx="660" cy="150" r="4" opacity="0.5"/>
+      <circle cx="420" cy="140" r="4" opacity="0.5"/>
+    </g>
+    <use xlink:href="#small" transform="translate(255 300) scale(1.1)" opacity="0.9"/>
+    <use xlink:href="#small" transform="translate(790 380) rotate(15) scale(1.3)" opacity="0.95"/>
+    <use xlink:href="#small" transform="translate(705 260) rotate(8) scale(0.8)" opacity="0.75"/>
+    <use xlink:href="#small" transform="translate(180 520) rotate(20) scale(0.9)" opacity="0.8"/>
+
+    <!-- Snow drift with a little pine tree -->
+    <g filter="url(#soft)">
+      <path d="M690 790 L752 690 L725 694 L776 610 L750 614 L800 530 L850 614 L824 610 L875 694 L848 690 L910 790 Z" fill="#1f5a3e"/>
+      <path d="M752 690 L776 650 L800 670 L824 650 L848 690 L824 682 L800 696 L776 682 Z" fill="#ffffff" opacity="0.95"/>
+      <path d="M750 614 L775 572 L800 590 L825 572 L850 614 L825 606 L800 620 L775 606 Z" fill="#ffffff" opacity="0.95"/>
+    </g>
+    <path d="M100 800 C 230 730, 360 760, 470 790 C 600 825, 720 760, 924 770 L924 924 L100 924 Z" fill="url(#drift)"/>
+    <path d="M100 860 C 260 820, 420 850, 560 870 C 700 890, 820 850, 924 845 L924 924 L100 924 Z" fill="#c3d7f2" opacity="0.6"/>
+
+    <!-- The big crystal -->
+    <g transform="translate(470 450)" filter="url(#soft)">
+      <use xlink:href="#arm"/>
+      <use xlink:href="#arm" transform="rotate(60)"/>
+      <use xlink:href="#arm" transform="rotate(120)"/>
+      <use xlink:href="#arm" transform="rotate(180)"/>
+      <use xlink:href="#arm" transform="rotate(240)"/>
+      <use xlink:href="#arm" transform="rotate(300)"/>
+      <circle r="34" fill="#ffffff"/>
+      <polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="#bcd5fb"/>
+    </g>
+  </g>
+</svg>

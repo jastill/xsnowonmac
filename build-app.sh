@@ -22,6 +22,8 @@ APP="build/XSnowOnMac.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build "${BUILD_ARGS[@]}" --show-bin-path)/XSnowOnMac" "$APP/Contents/MacOS/XSnowOnMac"
+# App icon (drawn in Icon/AppIcon.svg; rebuild with: python3 Icon/make-icns.py)
+cp Icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -32,6 +34,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleDisplayName</key><string>XSnowOnMac</string>
     <key>CFBundleIdentifier</key><string>com.github.jastill.xsnowonmac</string>
     <key>CFBundleExecutable</key><string>XSnowOnMac</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
