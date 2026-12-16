@@ -469,8 +469,9 @@ final class SnowView: NSView {
     /// snow on it, or one partly hidden behind another window, never shows
     /// a thin line running across the screen.
     private func drawPile(_ ctx: CGContext, heights: [CGFloat], originX: CGFloat, baseY: CGFloat) {
-        let minDepth: CGFloat = 0.3
-        guard let highest = heights.max(), highest > minDepth else { return }
+        let minDepth: CGFloat = 1
+        let visibleDepth: CGFloat = 2
+        guard let highest = heights.max(), highest >= visibleDepth else { return }
         let col = SnowView.column
         let n = heights.count
 
@@ -486,6 +487,9 @@ final class SnowView: NSView {
             guard heights[i] > minDepth else { i += 1; continue }
             var j = i
             while j + 1 < n && heights[j + 1] > minDepth { j += 1 }
+            // A film of snow a pixel or so deep just reads as a thin line
+            // across the screen: wait until the run has built up a little.
+            guard heights[i...j].max()! >= visibleDepth else { i = j + 1; continue }
             // Start and end the run at the surface, so the pile tapers into it.
             let left = originX + CGFloat(i) * col
             let right = originX + CGFloat(j + 1) * col
